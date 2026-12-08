@@ -97,6 +97,12 @@ footer{border-top:1px solid var(--fill)}
 #side [data-c=pp]{display:flex}
 #x{background:#ffffff26;border-radius:50%;width:36px;height:36px;font-size:17px}
 .line{letter-spacing:-.02em}
+#opt{position:absolute;right:66px;z-index:2;top:calc(env(safe-area-inset-top) + 10px);background:#ffffff26;border-radius:50%;width:36px;height:36px}
+#menu{position:absolute;right:20px;z-index:3;top:calc(env(safe-area-inset-top) + 56px);background:#2c2c2ee6;border-radius:14px;padding:14px 16px;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
+#menu label{display:flex;gap:18px;align-items:center;font-size:16px;cursor:pointer}
+#wave{width:20px;height:20px;accent-color:#34c759}
+#fs.wave .line.active span{animation:welle 1.6s ease-in-out infinite}
+@keyframes welle{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-.18em)}}
 </style>
 </head>
 <body>
@@ -126,6 +132,8 @@ footer{border-top:1px solid var(--fill)}
 <div id="fs">
   <div id="bg"><img alt=""><img alt=""><img alt=""></div>
   <button id="x">✕</button>
+  <button id="opt" aria-label="Songtext-Einstellungen">•••</button>
+  <div id="menu" hidden><label>Wellenbewegung<input type="checkbox" id="wave" switch></label></div>
   <div id="side"><img id="cover" alt=""><div><h1 id="ft"></h1><p id="fa"></p></div><div class="ctl"><button data-c="prev"></button><button data-c="pp"></button><button data-c="next"></button></div></div>
   <div id="lines"></div>
 </div>
@@ -269,7 +277,7 @@ function frame(){
       active=i;
       lines.forEach((l,n)=>{l.el.classList.toggle('active',n===i);l.el.style.setProperty('--b',Math.min(Math.abs(n-i),5)+'px')});
       const l=lines[i];
-      if(l){l.el.replaceChildren(...l.text.split(/(?<= )/).map(w=>el('span',{textContent:w})));l.el.scrollIntoView({behavior:'smooth',block:'center'})}
+      if(l){l.el.replaceChildren(...l.text.split(/(?<= )/).map((w,n)=>{const s=el('span',{textContent:w});s.style.animationDelay=n*.18+'s';return s}));l.el.scrollIntoView({behavior:'smooth',block:'center'})}
     }
     const l=lines[i];
     if(l){ /* Wort-Effekt: Zeit der Zeile nach Wortlänge verteilt (geschätzt) */
@@ -313,6 +321,10 @@ async function start(){
   safe(views.home)();
   safe(async()=>{const d=await api('/me/playlists?limit=50');$('pls').replaceChildren(...d.items.filter(Boolean).map(p=>el('button',{textContent:p.name,onclick:()=>openPlaylist(p)})))})();
 }
+$('wave').checked=localStorage.getItem('wave')!=='0';
+const setWave=()=>{$('fs').classList.toggle('wave',$('wave').checked);localStorage.setItem('wave',$('wave').checked?'1':'0')};
+$('wave').onchange=setWave;setWave();
+$('opt').onclick=()=>$('menu').hidden=!$('menu').hidden;
 for(const k of ['prev','next'])$(k).innerHTML=I[k];
 $('pp').innerHTML=I.play;
 document.querySelectorAll('[data-c]').forEach(b=>b.innerHTML=b.dataset.c==='pp'?I.play+I.pause:I[b.dataset.c]);
