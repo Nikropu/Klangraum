@@ -101,8 +101,26 @@ footer{border-top:1px solid var(--fill)}
 #menu{position:absolute;right:20px;z-index:3;top:calc(env(safe-area-inset-top) + 56px);background:#2c2c2ee6;border-radius:14px;padding:14px 16px;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
 #menu label{display:flex;gap:18px;align-items:center;font-size:16px;cursor:pointer}
 #wave{width:20px;height:20px;accent-color:#34c759}
-#fs.wave .line.active span{animation:welle 1.6s ease-in-out infinite}
-@keyframes welle{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-.18em)}}
+.line.active span{transition:color .15s,text-shadow .3s,transform .35s ease-in-out}
+#fs.wave .line.active span.sung{transform:none}
+#fs.wave .line.active span.cur{transform:translateY(-.2em)}
+/* Größere Tippflächen */
+body{font-size:17px}
+#app{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:250px minmax(0,1fr)}
+nav button{padding:13px 14px;min-height:48px}
+footer{padding-top:10px;padding-bottom:10px}
+.row{grid-template-columns:56px minmax(0,1fr) 48px auto;min-height:72px}.row img{width:56px;height:56px}
+.row button{width:48px;height:48px;font-size:28px}
+small{font-size:14px}
+.pill{padding:13px 24px;min-height:48px}
+input,select{min-height:48px;font-size:17px}
+.ctl{gap:12px}.ctl button{min-width:52px;min-height:52px;display:flex;align-items:center;justify-content:center;font-size:28px}
+.ctl svg{width:32px;height:32px}#pp svg{width:40px;height:40px}
+#like{width:48px;height:48px;font-size:30px}
+input[type=range]{height:36px;min-height:36px}
+#x,#opt{width:48px;height:48px;font-size:20px}#opt{right:80px}
+#menu{top:calc(env(safe-area-inset-top) + 68px)}#menu label{min-height:44px;font-size:18px}#wave{width:28px;height:28px;min-height:0}
+@media(max-width:700px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}nav button{width:auto;flex:none}footer{gap:4px}}
 </style>
 </head>
 <body>
@@ -277,12 +295,15 @@ function frame(){
       active=i;
       lines.forEach((l,n)=>{l.el.classList.toggle('active',n===i);l.el.style.setProperty('--b',Math.min(Math.abs(n-i),5)+'px')});
       const l=lines[i];
-      if(l){l.el.replaceChildren(...l.text.split(/(?<= )/).map((w,n)=>{const s=el('span',{textContent:w});s.style.animationDelay=n*.18+'s';return s}));l.el.scrollIntoView({behavior:'smooth',block:'center'})}
+      if(l){l.el.replaceChildren(...l.text.split(/(?<= )/).map(w=>{return el('span',{textContent:w})}));l.el.scrollIntoView({behavior:'smooth',block:'center'})}
     }
     const l=lines[i];
     if(l){ /* Wort-Effekt: Zeit der Zeile nach Wortlänge verteilt (geschätzt) */
       const dur=Math.min(l.end-l.time,l.text.length*110+600);let done=0;
-      for(const s of l.el.children){s.classList.toggle('sung',(p-l.time)/dur>=done/l.text.length);done+=s.textContent.length}
+      const f=(p-l.time)/dur;
+      for(const s of l.el.children){const from=done/l.text.length;done+=s.textContent.length;
+        s.classList.toggle('sung',f>=from);
+        s.classList.toggle('cur',f>=from&&f<done/l.text.length)}
     }
   }
   requestAnimationFrame(frame);
