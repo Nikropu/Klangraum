@@ -134,6 +134,15 @@ input[type=range]{height:36px;min-height:36px}
 .line{transition:filter .6s ease,transform .6s cubic-bezier(.22,1,.36,1),opacity .6s ease}
 .off{display:flex;align-items:center;gap:8px}.off button{width:44px;height:44px;border-radius:50%;background:#ffffff26;font-size:24px}.off b{min-width:56px;text-align:center}
 .trow{display:flex;justify-content:space-between;align-items:center;gap:18px;font-size:18px}#menu small{color:#bbb}
+#rec{position:absolute;left:0;right:0;bottom:0;z-index:4;background:#1c1c1ef2;border-radius:22px 22px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px);text-align:center;max-height:85%;overflow:auto}
+#rec[hidden]{display:none}
+#rwords{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;font-size:24px;font-weight:700}
+#rwords span{padding:4px 10px;border-radius:10px;color:#fff6}#rwords span.done{color:#fff}#rwords span.nextw{background:#fa2d48;color:#fff}
+#rhint{min-height:24px;margin:8px}
+#hold{width:100%;height:120px;border-radius:20px;background:#ffffff26;font-size:20px;font-weight:600;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#hold.held{background:#fa2d48}
+.rbtn{display:flex;gap:12px;justify-content:center;margin-top:12px}
+#menu{display:flex;flex-direction:column;gap:6px;max-height:75%;overflow:auto}#menu[hidden]{display:none}#unfix{min-height:44px;color:#ff6b7d}
 </style>
 </head>
 <body>
@@ -164,9 +173,10 @@ input[type=range]{height:36px;min-height:36px}
   <div id="bg"><img alt=""><img alt=""><img alt=""></div>
   <button id="x">✕</button>
   <button id="opt" aria-label="Songtext-Einstellungen">•••</button>
-  <div id="menu" hidden><label>Wellenbewegung<input type="checkbox" id="wave" switch></label><label>Wörter fortlaufend einfärben<input type="checkbox" id="fill" switch></label><div class="trow">Timing<span class="off"><button id="later">−</button><b id="offv"></b><button id="earlier">+</button></span></div><small id="sync"></small><small>+ = Text früher, − = Text später</small></div>
+  <div id="menu" hidden><label>Wellenbewegung<input type="checkbox" id="wave" switch></label><label>Wörter fortlaufend einfärben<input type="checkbox" id="fill" switch></label><div class="trow">Timing<span class="off"><button id="later">−</button><b id="offv"></b><button id="earlier">+</button></span></div><button class="pill" id="fix">Zeile korrigieren</button><button id="unfix">Korrekturen dieses Songs löschen</button><small id="sync"></small><small>+ = Text früher, − = Text später</small></div>
   <div id="side"><img id="cover" alt=""><div><h1 id="ft"></h1><p id="fa"></p></div><div class="bar" id="fbar"><span id="f0">0:00</span><input type="range" id="fseek" value="0" aria-label="Position im Song"><span id="f1">0:00</span></div><div class="ctl"><button data-c="prev"></button><button data-c="pp"></button><button data-c="next"></button></div></div>
   <div id="lines"></div>
+  <div id="rec" hidden><div id="rwords"></div><p id="rhint"></p><button id="hold">Halten, solange das Wort gesungen wird</button><div class="rbtn"><button class="pill" id="again">Nochmal</button><button class="pill" id="cancel">Abbrechen</button></div></div>
 </div>
 <div id="msg"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
@@ -255,7 +265,7 @@ const views={
 
 /* ---------- Wiedergabe ---------- */
 function setState(playing,pos,t,shuffle,repeat){
-  if(playing&&state.playing&&t?.uri===track?.uri){
+  if(playing&&state.playing&&!state.hard&&t?.uri===track?.uri){
     const now=position(),diff=pos-now;if(Math.abs(diff)<1200)pos=now+diff*.1;}
   state={playing,pos,at:performance.now(),shuffle,repeat};
   $('pp').innerHTML=playing?I.pause:I.play;$('shuf').classList.toggle('on',!!shuffle);$('rep').classList.toggle('on',repeat!=='off');
@@ -266,7 +276,7 @@ const sync=safe(async()=>{const s=await api('/me/player');if(s?.item){setState(s
 const devices=safe(async()=>{const d=await api('/me/player/devices'),cur=$('dev').value;$('dev').replaceChildren(...d.devices.map(x=>el('option',{value:x.id,textContent:x.name,selected:cur?x.id===cur:x.is_active})))});
 const cmd=safe(async(path,method='PUT')=>{await api('/me/player/'+path,method);setTimeout(sync,400)});
 const controls={pp:()=>{player?.activateElement();state.playing?cmd('pause'):play()},next:()=>cmd('next','POST'),prev:()=>cmd('previous','POST')};
-const seek=ms=>{state.pos=ms;state.at=performance.now();cmd('seek?position_ms='+Math.round(ms))};
+const seek=ms=>{state.hard=true;state.pos=ms;state.at=performance.now();cmd('seek?position_ms='+Math.round(ms))};
 
 async function onTrack(){
   const t=track,cover=img(t)||'';
@@ -307,6 +317,38 @@ function estimate(lrc,total){
     return build(l.time,l.end,l.w.map(w=>{const start=t;t+=dur*syllables(w)/l.s;return{text:w,start,end:t}}));
   });
 }
+const fixKey=()=>'fix:'+track.uri;
+const fixes=()=>{try{return JSON.parse(localStorage.getItem(fixKey()))||{}}catch{return{}}};
+function applyFix(l){
+  l.key=l.key??l.time;
+  const f=fixes()[l.key];
+  if(!f||f.length!==l.words.length)return;
+  l.words.forEach((w,i)=>{w.start=f[i][0];w.end=f[i][1]});
+  l.time=Math.min(l.time,f[0][0]);
+}
+let rec=null;
+function startRec(l){
+  rec={l,times:[],down:null};$('rec').hidden=false;$('menu').hidden=true;
+  $('rhint').textContent='Gleich kommt die Zeile …';drawRec();
+  seek(Math.max(0,l.key-offset-3000));cmd('play');
+}
+function drawRec(){
+  const n=rec.times.length;
+  $('rwords').replaceChildren(...rec.l.words.map((w,i)=>el('span',{textContent:rec.l.text.slice(w.a,w.z),className:i<n?'done':i===n?'nextw':''})));
+}
+const stopRec=()=>{rec=null;$('rec').hidden=true};
+function press(){if(rec&&rec.down===null&&rec.times.length<rec.l.words.length){rec.down=position()+offset;$('hold').classList.add('held')}}
+function release(){
+  $('hold').classList.remove('held');
+  if(!rec||rec.down===null)return;
+  rec.times.push([Math.round(rec.down),Math.round(Math.max(position()+offset,rec.down+80))]);rec.down=null;drawRec();
+  $('rhint').textContent='';
+  if(rec.times.length===rec.l.words.length){
+    const all=fixes();all[rec.l.key]=rec.times;localStorage.setItem(fixKey(),JSON.stringify(all));
+    applyFix(rec.l);$('rhint').textContent='Gespeichert ✓';active=-1;
+    const done=rec;setTimeout(()=>{if(rec===done)stopRec()},900);
+  }
+}
 function charPos(l,p){
   let x=(p-l.words[0].start)/80;if(x<0)return x;
   for(const w of l.words){if(p<w.start)break;x=w.a+Math.min(1,(p-w.start)/(w.end-w.start))*(w.z-w.a)}
@@ -314,6 +356,7 @@ function charPos(l,p){
   return p>last.end?last.z+(p-last.end)/80:x;
 }
 async function loadLyrics(t){
+  stopRec();
   lines=[];active=-1;$('sync').textContent='';$('lines').className='';$('lines').textContent='Songtext wird geladen …';
   let d=null;
   try{
@@ -329,6 +372,7 @@ async function loadLyrics(t){
   const exact=wordLines(d);
   if(exact||d?.syncedLyrics){
     lines=exact||estimate(d.syncedLyrics,t.duration_ms);
+    lines.forEach(applyFix);
     lines.forEach(l=>l.el=el('div',{className:'line',textContent:l.text,onclick:()=>seek(Math.max(0,l.time-offset))}));
     $('sync').textContent=exact?'Echte Wortzeiten':'Wortzeiten geschätzt';
     $('lines').replaceChildren(...lines.map(l=>l.el));
@@ -414,6 +458,12 @@ const setFill=()=>{$('fs').classList.toggle('fill',$('fill').checked);localStora
 $('fill').onchange=setFill;setFill();
 const setOff=d=>{offset+=d;localStorage.setItem('offset',offset);$('offv').textContent=(offset>0?'+':'')+(offset/1000).toFixed(1)+' s'};
 $('later').onclick=e=>{e.preventDefault();setOff(-100)};$('earlier').onclick=e=>{e.preventDefault();setOff(100)};setOff(0);
+$('fix').onclick=()=>{const l=lines[Math.max(active,0)];l?startRec(l):fail('Für diesen Song gibt es keine Zeilenzeiten')};
+$('unfix').onclick=()=>{if(track){localStorage.removeItem(fixKey());$('menu').hidden=true;loadLyrics(track)}};
+$('again').onclick=()=>startRec(rec.l);$('cancel').onclick=stopRec;
+$('hold').onpointerdown=e=>{e.preventDefault();$('hold').setPointerCapture(e.pointerId);press()};
+$('hold').onpointerup=$('hold').onpointercancel=release;
+$('hold').oncontextmenu=e=>e.preventDefault();
 $('opt').onclick=()=>$('menu').hidden=!$('menu').hidden;
 for(const k of ['prev','next'])$(k).innerHTML=I[k];
 $('pp').innerHTML=I.play;
