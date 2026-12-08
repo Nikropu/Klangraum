@@ -121,6 +121,11 @@ input[type=range]{height:36px;min-height:36px}
 #x,#opt{width:48px;height:48px;font-size:20px}#opt{right:80px}
 #menu{top:calc(env(safe-area-inset-top) + 68px)}#menu label{min-height:44px;font-size:18px}#wave{width:28px;height:28px;min-height:0}
 @media(max-width:700px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}nav button{width:auto;flex:none}footer{gap:4px}}
+#fs.fill .line.active span.cur{background:linear-gradient(90deg,#fff var(--f),#fff5 var(--f));-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;transition:transform .35s ease-in-out}
+#fill{width:28px;height:28px;min-height:0;accent-color:#34c759}
+#menu label{justify-content:space-between}
+#fbar{width:min(100%,46vh);font-variant-numeric:tabular-nums}#fbar input{accent-color:#fff}
+@media(max-width:700px){#fbar{width:100%}}
 </style>
 </head>
 <body>
@@ -151,8 +156,8 @@ input[type=range]{height:36px;min-height:36px}
   <div id="bg"><img alt=""><img alt=""><img alt=""></div>
   <button id="x">✕</button>
   <button id="opt" aria-label="Songtext-Einstellungen">•••</button>
-  <div id="menu" hidden><label>Wellenbewegung<input type="checkbox" id="wave" switch></label></div>
-  <div id="side"><img id="cover" alt=""><div><h1 id="ft"></h1><p id="fa"></p></div><div class="ctl"><button data-c="prev"></button><button data-c="pp"></button><button data-c="next"></button></div></div>
+  <div id="menu" hidden><label>Wellenbewegung<input type="checkbox" id="wave" switch></label><label>Wörter fortlaufend einfärben<input type="checkbox" id="fill" switch></label></div>
+  <div id="side"><img id="cover" alt=""><div><h1 id="ft"></h1><p id="fa"></p></div><div class="bar" id="fbar"><span id="f0">0:00</span><input type="range" id="fseek" value="0" aria-label="Position im Song"><span id="f1">0:00</span></div><div class="ctl"><button data-c="prev"></button><button data-c="pp"></button><button data-c="next"></button></div></div>
   <div id="lines"></div>
 </div>
 <div id="msg"></div>
@@ -257,7 +262,7 @@ async function onTrack(){
   $('now').replaceChildren(el('img',{src:cover,alt:''}),el('div',{},t.name,el('small',{textContent:names(t)})));
   $('cover').src=cover;$('ft').textContent=t.name;$('fa').textContent=names(t);
   document.querySelectorAll('#bg img').forEach(i=>i.src=cover);
-  $('seek').max=t.duration_ms;$('t1').textContent=fmt(t.duration_ms);
+  $('seek').max=$('fseek').max=t.duration_ms;$('t1').textContent=$('f1').textContent=fmt(t.duration_ms);
   api('/me/library/contains?uris='+encodeURIComponent(t.uri)).then(r=>{if(track===t)$('like').textContent=r[0]?'♥':'♡'}).catch(()=>{});
   loadLyrics(t);
 }
@@ -287,7 +292,7 @@ async function loadLyrics(t){
 }
 function frame(){
   const p=position();
-  if(track){$('t0').textContent=fmt(p);if(document.activeElement!==$('seek'))$('seek').value=p}
+  if(track){$('t0').textContent=$('f0').textContent=fmt(p);for(const r of [$('seek'),$('fseek')])if(!r.dragging)r.value=p}
   if(lines.length&&$('fs').classList.contains('open')){
     let i=-1;while(i+1<lines.length&&lines[i+1].time<=p+150)i++;
     if(i!==active){
@@ -303,7 +308,8 @@ function frame(){
       const f=(p-l.time)/dur;
       for(const s of l.el.children){const from=done/l.text.length;done+=s.textContent.length;
         s.classList.toggle('sung',f>=from);
-        s.classList.toggle('cur',f>=from&&f<done/l.text.length)}
+        const to=done/l.text.length;s.classList.toggle('cur',f>=from&&f<to);
+        s.style.setProperty('--f',Math.max(0,Math.min(1,(f-from)/(to-from)))*100+'%')}
     }
   }
   requestAnimationFrame(frame);
@@ -330,7 +336,7 @@ async function start(){
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=controls[b.dataset.c]);
   $('shuf').onclick=()=>cmd('shuffle?state='+!state.shuffle);
   $('rep').onclick=()=>cmd('repeat?state='+({off:'context',context:'track',track:'off'}[state.repeat||'off']));
-  $('seek').onchange=e=>{seek(+e.target.value);e.target.blur()};
+  for(const r of [$('seek'),$('fseek')]){r.oninput=()=>r.dragging=true;r.onchange=()=>{r.dragging=false;seek(+r.value)}}
   $('vol').onchange=e=>{cmd('volume?volume_percent='+e.target.value);e.target.blur()};
   $('dev').onchange=safe(async()=>{await api('/me/player','PUT',{device_ids:[$('dev').value]})});
   $('dev').onfocus=devices;
@@ -345,6 +351,9 @@ async function start(){
 $('wave').checked=localStorage.getItem('wave')!=='0';
 const setWave=()=>{$('fs').classList.toggle('wave',$('wave').checked);localStorage.setItem('wave',$('wave').checked?'1':'0')};
 $('wave').onchange=setWave;setWave();
+$('fill').checked=localStorage.getItem('fill')!=='0';
+const setFill=()=>{$('fs').classList.toggle('fill',$('fill').checked);localStorage.setItem('fill',$('fill').checked?'1':'0')};
+$('fill').onchange=setFill;setFill();
 $('opt').onclick=()=>$('menu').hidden=!$('menu').hidden;
 for(const k of ['prev','next'])$(k).innerHTML=I[k];
 $('pp').innerHTML=I.play;
