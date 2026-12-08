@@ -71,6 +71,32 @@ nav button{width:auto;flex:none}nav hr{display:none}#pls{display:flex;gap:6px}#p
 main{padding:12px}#vol{display:none}.right{justify-content:space-between}
 #side{padding:40px 16px 8px;gap:8px}#lines{min-height:0;padding:25vh 6vw}.line{font-size:28px}
 }
+/* Apple-Stil */
+:root{--bg:#fff;--bar:#f6f6f8cc;--txt:#1d1d1f;--sub:#86868b;--fill:#7676801f;--acc:#fa2d48}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--bar:#1c1c1ecc;--txt:#f5f5f7;--sub:#98989f;--fill:#7676803d}}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+#login{background:var(--bg)}#login h1{font-size:40px;letter-spacing:-.02em}
+input,select{background:var(--fill);border:0;border-radius:12px;color:var(--txt)}
+main input{width:100%}
+.pill{background:var(--acc);color:#fff}
+nav,footer{background:var(--bar);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8)}
+nav button{padding:9px 12px;border-radius:10px;color:var(--txt)}
+nav button[data-v]{font-weight:600}nav button.sel{background:var(--fill);color:var(--acc)}
+nav hr{border-color:var(--fill)}
+nav button:hover,.row:hover,.card:hover{background:var(--fill)}
+h2{font-size:28px;font-weight:700;letter-spacing:-.02em}
+small{color:var(--sub)}
+.card{background:none;border-radius:14px}.card img,.card .ph{border-radius:12px;box-shadow:0 6px 18px #0002;background:var(--fill)}
+.row{border-bottom:1px solid var(--fill);border-radius:10px;padding:8px 6px}.row img{border-radius:6px}
+footer{border-top:1px solid var(--fill)}
+#now img{border-radius:8px;box-shadow:0 4px 14px #0003}
+.ctl{align-items:center;gap:26px}.ctl svg{width:24px;height:24px;fill:currentColor;display:block}
+#pp svg{width:30px;height:30px}
+.on{color:var(--acc)}input[type=range]{accent-color:var(--sub);background:none}
+#fs{color:#fff}#side img{border-radius:14px}
+#side [data-c=pp]{display:flex}
+#x{background:#ffffff26;border-radius:50%;width:36px;height:36px;font-size:17px}
+.line{letter-spacing:-.02em}
 </style>
 </head>
 <body>
@@ -82,16 +108,16 @@ main{padding:12px}#vol{display:none}.right{justify-content:space-between}
 </div>
 <div id="app">
   <nav>
-    <button data-v="home">🏠 Start</button><button data-v="search">🔍 Suche</button>
-    <button data-v="liked">♥ Lieblingssongs</button><button data-v="albums">💿 Alben</button>
-    <button data-v="queue">☰ Warteschlange</button><button data-v="logout">Abmelden</button>
+    <button data-v="home">Start</button><button data-v="search">Suchen</button>
+    <button data-v="liked">Lieblingssongs</button><button data-v="albums">Alben</button>
+    <button data-v="queue">Warteschlange</button><button data-v="logout">Abmelden</button>
     <hr><div id="pls"></div>
   </nav>
   <main id="main"></main>
   <footer>
     <div id="now"></div>
     <div>
-      <div class="ctl"><button id="shuf" title="Zufall">⇄</button><button id="prev">⏮</button><button id="pp">▶</button><button id="next">⏭</button><button id="rep" title="Wiederholen">↻</button></div>
+      <div class="ctl"><button id="shuf" title="Zufall">⇄</button><button id="prev" aria-label="Zurück"></button><button id="pp" aria-label="Abspielen"></button><button id="next" aria-label="Weiter"></button><button id="rep" title="Wiederholen">↻</button></div>
       <div class="bar"><span id="t0">0:00</span><input type="range" id="seek" value="0"><span id="t1">0:00</span></div>
     </div>
     <div class="right"><button id="like" title="Speichern">♡</button><button class="pill" id="lyr">Songtext</button><select id="dev"></select><input type="range" id="vol" max="100" value="60"></div>
@@ -100,12 +126,14 @@ main{padding:12px}#vol{display:none}.right{justify-content:space-between}
 <div id="fs">
   <div id="bg"><img alt=""><img alt=""><img alt=""></div>
   <button id="x">✕</button>
-  <div id="side"><img id="cover" alt=""><div><h1 id="ft"></h1><p id="fa"></p></div><div class="ctl"><button data-c="prev">⏮</button><button data-c="pp">⏯</button><button data-c="next">⏭</button></div></div>
+  <div id="side"><img id="cover" alt=""><div><h1 id="ft"></h1><p id="fa"></p></div><div class="ctl"><button data-c="prev"></button><button data-c="pp"></button><button data-c="next"></button></div></div>
   <div id="lines"></div>
 </div>
 <div id="msg"></div>
 <script>
 const $=id=>document.getElementById(id);
+const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={play:svg('<path d="M7 4l13 8-13 8z"/>'),pause:svg('<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>'),next:svg('<path d="M2 5l10 7-10 7zM12 5l10 7-10 7z"/>'),prev:svg('<path d="M22 5l-10 7 10 7zM12 5L2 12l10 7z"/>')};
 const REDIRECT=location.origin+location.pathname.replace('index.html','');
 const SCOPES='streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state user-library-read user-library-modify playlist-read-private playlist-read-collaborative user-top-read user-read-recently-played';
 let tok=JSON.parse(localStorage.getItem('tok')||'null'), player, myDevice, state={}, track=null, lines=[], active=-1;
@@ -126,11 +154,19 @@ async function login(){
 async function getToken(params){
   const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',body:new URLSearchParams({client_id:localStorage.getItem('cid'),...params})});
   const j=await r.json();
-  if(!r.ok){localStorage.removeItem('tok');throw new Error(j.error_description||'Anmeldung fehlgeschlagen')}
+  if(!r.ok){if(j.error==='invalid_grant'&&params.grant_type==='refresh_token'){localStorage.removeItem('tok');$('login').style.display='flex'}throw new Error(j.error_description||'Anmeldung fehlgeschlagen')}
   tok={access:j.access_token,refresh:j.refresh_token||tok?.refresh,exp:Date.now()+(j.expires_in-60)*1000};
   localStorage.setItem('tok',JSON.stringify(tok));
 }
-async function access(){if(Date.now()>tok.exp)await getToken({grant_type:'refresh_token',refresh_token:tok.refresh});return tok.access}
+let refreshing=null;
+async function access(){
+  tok=JSON.parse(localStorage.getItem('tok')||'null')||tok;
+  if(Date.now()>tok.exp){
+    refreshing=refreshing||getToken({grant_type:'refresh_token',refresh_token:tok.refresh}).finally(()=>refreshing=null);
+    await refreshing;
+  }
+  return tok.access;
+}
 async function api(path,method='GET',body){
   const r=await fetch('https://api.spotify.com/v1'+path,{method,headers:{Authorization:'Bearer '+await access(),'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
   if(!r.ok){const t=await r.text();let m=t;try{m=JSON.parse(t).error.message}catch{}throw new Error(r.status+': '+m)}
@@ -180,7 +216,7 @@ const views={
 /* ---------- Wiedergabe ---------- */
 function setState(playing,pos,t,shuffle,repeat){
   state={playing,pos,at:performance.now(),shuffle,repeat};
-  $('pp').textContent=playing?'⏸':'▶';$('shuf').classList.toggle('on',!!shuffle);$('rep').classList.toggle('on',repeat!=='off');
+  $('pp').innerHTML=playing?I.pause:I.play;$('shuf').classList.toggle('on',!!shuffle);$('rep').classList.toggle('on',repeat!=='off');
   if(t&&t.uri!==track?.uri){track=t;onTrack()}
 }
 const position=()=>Math.min(track?.duration_ms||0,(state.pos||0)+(state.playing?performance.now()-state.at:0));
@@ -258,9 +294,9 @@ async function start(){
   const q=new URLSearchParams(location.search);
   if(q.get('code')){history.replaceState({},'',REDIRECT);await getToken({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,code_verifier:localStorage.getItem('ver')})}
   if(!tok)return;
-  await access();$('login').style.display='none';
+  $('login').style.display='none';navigator.storage?.persist?.();
   document.body.append(el('script',{src:'https://sdk.scdn.co/spotify-player.js'}));
-  document.querySelectorAll('nav [data-v]').forEach(b=>b.onclick=safe(()=>views[b.dataset.v]()));
+  document.querySelectorAll('nav [data-v]').forEach(b=>b.onclick=safe(()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('sel',x===b));return views[b.dataset.v]()}));
   for(const k in controls)$(k).onclick=controls[k];
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=controls[b.dataset.c]);
   $('shuf').onclick=()=>cmd('shuffle?state='+!state.shuffle);
@@ -277,6 +313,9 @@ async function start(){
   safe(views.home)();
   safe(async()=>{const d=await api('/me/playlists?limit=50');$('pls').replaceChildren(...d.items.filter(Boolean).map(p=>el('button',{textContent:p.name,onclick:()=>openPlaylist(p)})))})();
 }
+for(const k of ['prev','next'])$(k).innerHTML=I[k];
+$('pp').innerHTML=I.play;
+document.querySelectorAll('[data-c]').forEach(b=>b.innerHTML=b.dataset.c==='pp'?I.play+I.pause:I[b.dataset.c]);
 safe(start)();
 </script>
 </body>
