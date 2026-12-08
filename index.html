@@ -126,6 +126,9 @@ input[type=range]{height:36px;min-height:36px}
 #menu label{justify-content:space-between}
 #fbar{width:min(100%,46vh);font-variant-numeric:tabular-nums}#fbar input{accent-color:#fff}
 @media(max-width:700px){#fbar{width:100%}}
+.line i{font-style:normal}
+#fs.fill.wave .line.active span.cur{background:none;color:#fff5}
+#fs.fill.wave .line.active span.cur i{display:inline-block;white-space:pre;transform:translateY(calc(var(--h,0) * -.22em));transition:transform .18s ease-out;background:linear-gradient(90deg,#fff var(--g,0%),#fff5 var(--g,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
 </style>
 </head>
 <body>
@@ -300,7 +303,7 @@ function frame(){
       active=i;
       lines.forEach((l,n)=>{l.el.classList.toggle('active',n===i);l.el.style.setProperty('--b',Math.min(Math.abs(n-i),5)+'px')});
       const l=lines[i];
-      if(l){l.el.replaceChildren(...l.text.split(/(?<= )/).map(w=>{return el('span',{textContent:w})}));l.el.scrollIntoView({behavior:'smooth',block:'center'})}
+      if(l){l.el.replaceChildren(...l.text.split(/(?<= )/).map(w=>{return el('span',{},...[...w].map(c=>el('i',{textContent:c})))}));l.el.scrollIntoView({behavior:'smooth',block:'center'})}
     }
     const l=lines[i];
     if(l){ /* Wort-Effekt: Zeit der Zeile nach Wortlänge verteilt (geschätzt) */
@@ -309,7 +312,12 @@ function frame(){
       for(const s of l.el.children){const from=done/l.text.length;done+=s.textContent.length;
         s.classList.toggle('sung',f>=from);
         const to=done/l.text.length;s.classList.toggle('cur',f>=from&&f<to);
-        s.style.setProperty('--f',Math.max(0,Math.min(1,(f-from)/(to-from)))*100+'%')}
+        const q=Math.max(0,Math.min(1,(f-from)/(to-from)));
+        s.style.setProperty('--f',q*100+'%');
+        const x=q*s.textContent.trimEnd().length;
+        [...s.children].forEach((c,k)=>{
+          c.style.setProperty('--g',Math.max(0,Math.min(1,x-k))*100+'%');
+          c.style.setProperty('--h',f>=from&&f<to?Math.max(0,1-Math.abs(k+.5-x)/2):0)})}
     }
   }
   requestAnimationFrame(frame);
@@ -345,7 +353,7 @@ async function start(){
   const close=()=>{$('fs').classList.remove('open');if(document.fullscreenElement)document.exitFullscreen()};
   $('x').onclick=close;addEventListener('keydown',e=>{if(e.key==='Escape')close()});
   sync();setInterval(sync,4000);requestAnimationFrame(frame);
-  safe(views.home)();
+  document.querySelector('[data-v=liked]').classList.add('sel');safe(views.liked)();
   safe(async()=>{const d=await api('/me/playlists?limit=50');$('pls').replaceChildren(...d.items.filter(Boolean).map(p=>el('button',{textContent:p.name,onclick:()=>openPlaylist(p)})))})();
 }
 $('wave').checked=localStorage.getItem('wave')!=='0';
