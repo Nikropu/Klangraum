@@ -132,6 +132,8 @@ input[type=range]{height:36px;min-height:36px}
 #fs .line.active span{transition:none;background:none;text-shadow:none;will-change:transform}
 #fs .line.active i{display:inline-block;white-space:pre;color:#fff5;will-change:transform}
 .line{transition:filter .6s ease,transform .6s cubic-bezier(.22,1,.36,1),opacity .6s ease}
+.off{display:flex;align-items:center;gap:8px}.off button{width:44px;height:44px;border-radius:50%;background:#ffffff26;font-size:24px}.off b{min-width:56px;text-align:center}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:18px;font-size:18px}#menu small{color:#bbb}
 </style>
 </head>
 <body>
@@ -162,12 +164,13 @@ input[type=range]{height:36px;min-height:36px}
   <div id="bg"><img alt=""><img alt=""><img alt=""></div>
   <button id="x">✕</button>
   <button id="opt" aria-label="Songtext-Einstellungen">•••</button>
-  <div id="menu" hidden><label>Wellenbewegung<input type="checkbox" id="wave" switch></label><label>Wörter fortlaufend einfärben<input type="checkbox" id="fill" switch></label></div>
+  <div id="menu" hidden><label>Wellenbewegung<input type="checkbox" id="wave" switch></label><label>Wörter fortlaufend einfärben<input type="checkbox" id="fill" switch></label><div class="trow">Timing<span class="off"><button id="later">−</button><b id="offv"></b><button id="earlier">+</button></span></div><small id="sync"></small><small>+ = Text früher, − = Text später</small></div>
   <div id="side"><img id="cover" alt=""><div><h1 id="ft"></h1><p id="fa"></p></div><div class="bar" id="fbar"><span id="f0">0:00</span><input type="range" id="fseek" value="0" aria-label="Position im Song"><span id="f1">0:00</span></div><div class="ctl"><button data-c="prev"></button><button data-c="pp"></button><button data-c="next"></button></div></div>
   <div id="lines"></div>
 </div>
 <div id="msg"></div>
-<script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script id="main-js">
 const $=id=>document.getElementById(id);
 const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I={play:svg('<path d="M7 4l13 8-13 8z"/>'),pause:svg('<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>'),next:svg('<path d="M2 5l10 7-10 7zM12 5l10 7-10 7z"/>'),prev:svg('<path d="M22 5l-10 7 10 7zM12 5L2 12l10 7z"/>')};
@@ -276,21 +279,58 @@ async function onTrack(){
 }
 
 /* ---------- Songtexte (LRCLIB) ---------- */
+let offset=+localStorage.getItem('offset')||0;
+function build(time,end,parts){ /* parts: [{text,start,end}] */
+  let a=0;const words=parts.map(w=>{const o={a,z:a+w.text.length,start:w.start,end:Math.max(w.end,w.start+60)};a=o.z+1;return o});
+  return{time,end,words,text:parts.map(w=>w.text).join(' ')};
+}
+function wordLines(d){
+  try{
+    const y=jsyaml.load(d.lyricsfile);
+    if(!y.lines.some(l=>l.words?.length>1))return null;
+    return y.lines.map((l,i)=>{
+      const end=l.end_ms??y.lines[i+1]?.start_ms??l.start_ms+5000;
+      const w=(l.words||[]).filter(w=>String(w.text).trim());
+      const parts=w.length?w.map((x,k)=>({text:String(x.text).trim(),start:x.start_ms,end:x.end_ms??w[k+1]?.start_ms??end})):[{text:String(l.text||'').trim()||'♪',start:l.start_ms,end}];
+      return build(l.start_ms,end,parts);
+    });
+  }catch{return null}
+}
+const syllables=w=>Math.max(1,(w.match(/[aeiouyäöüáéíóúàèìòù]+/gi)||[]).length);
+function estimate(lrc,total){
+  const raw=lrc.split('\n').map(l=>{const m=l.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)/);return m&&{time:(+m[1]*60+ +m[2])*1000,text:m[3].trim()||'♪'}}).filter(Boolean);
+  raw.forEach((l,i)=>{l.end=raw[i+1]?.time??total;l.w=l.text.split(/\s+/);l.s=l.w.reduce((n,w)=>n+syllables(w),0)});
+  const rates=raw.filter(l=>l.text!=='♪').map(l=>(l.end-l.time)/l.s).sort((a,b)=>a-b);
+  const rate=rates[Math.floor(rates.length*.4)]||300; /* Gesangstempo dieses Songs */
+  return raw.map(l=>{
+    const dur=Math.min((l.end-l.time)*.95,l.s*rate*1.1);let t=l.time;
+    return build(l.time,l.end,l.w.map(w=>{const start=t;t+=dur*syllables(w)/l.s;return{text:w,start,end:t}}));
+  });
+}
+function charPos(l,p){
+  let x=(p-l.words[0].start)/80;if(x<0)return x;
+  for(const w of l.words){if(p<w.start)break;x=w.a+Math.min(1,(p-w.start)/(w.end-w.start))*(w.z-w.a)}
+  const last=l.words[l.words.length-1];
+  return p>last.end?last.z+(p-last.end)/80:x;
+}
 async function loadLyrics(t){
-  lines=[];active=-1;$('lines').className='';$('lines').textContent='Songtext wird geladen …';
+  lines=[];active=-1;$('sync').textContent='';$('lines').className='';$('lines').textContent='Songtext wird geladen …';
   let d=null;
   try{
     const r=await fetch('https://lrclib.net/api/get?'+new URLSearchParams({track_name:t.name,artist_name:t.artists?.[0]?.name||'',album_name:t.album?.name||'',duration:Math.round(t.duration_ms/1000)}));
     if(r.ok)d=await r.json();
-    if(!d?.syncedLyrics){
+    if(!wordLines(d)){
       const s=await fetch('https://lrclib.net/api/search?'+new URLSearchParams({track_name:t.name,artist_name:t.artists?.[0]?.name||''}));
-      if(s.ok)d=(await s.json()).find(x=>x.syncedLyrics&&Math.abs(x.duration-t.duration_ms/1000)<4)||d;
+      if(s.ok){const fit=(await s.json()).filter(x=>Math.abs(x.duration-t.duration_ms/1000)<2.5);
+        d=fit.find(wordLines)||(d?.syncedLyrics?d:fit.find(x=>x.syncedLyrics))||d}
     }
   }catch{}
   if(track!==t)return;
-  if(d?.syncedLyrics){
-    lines=d.syncedLyrics.split('\n').map(l=>{const m=l.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)/);return m&&{time:(+m[1]*60+ +m[2])*1000,text:m[3].trim()||'♪'}}).filter(Boolean);
-    lines.forEach((l,i)=>{l.end=lines[i+1]?.time??t.duration_ms;l.el=el('div',{className:'line',textContent:l.text,onclick:()=>seek(l.time)})});
+  const exact=wordLines(d);
+  if(exact||d?.syncedLyrics){
+    lines=exact||estimate(d.syncedLyrics,t.duration_ms);
+    lines.forEach(l=>l.el=el('div',{className:'line',textContent:l.text,onclick:()=>seek(Math.max(0,l.time-offset))}));
+    $('sync').textContent=exact?'Echte Wortzeiten':'Wortzeiten geschätzt';
     $('lines').replaceChildren(...lines.map(l=>l.el));
   }else{
     $('lines').className='plain';
@@ -303,7 +343,7 @@ function frame(){
   const p=position();
   if(track){$('t0').textContent=$('f0').textContent=fmt(p);for(const r of [$('seek'),$('fseek')])if(!r.dragging)r.value=p}
   if(lines.length&&$('fs').classList.contains('open')){
-    let i=-1;while(i+1<lines.length&&lines[i+1].time<=p+150)i++;
+    const q=p+offset;let i=-1;while(i+1<lines.length&&lines[i+1].time<=q+150)i++;
     if(i!==active){
       if(lines[active])lines[active].el.textContent=lines[active].text;
       active=i;
@@ -313,8 +353,7 @@ function frame(){
     }
     const l=lines[i];
     if(l){ /* Wort-Effekt: Zeit der Zeile nach Wortlänge verteilt (geschätzt) */
-      const dur=Math.min((l.end-l.time)*.92,l.text.length*110+600),n=l.text.length;
-      const x=(p-l.time)/dur*n, wave=$('wave').checked, fill=$('fill').checked;
+      const x=charPos(l,q), wave=$('wave').checked, fill=$('fill').checked;
       let a=0;
       for(const s of l.el.children){
         const z=a+s.textContent.trimEnd().length;
@@ -373,6 +412,8 @@ $('wave').onchange=setWave;setWave();
 $('fill').checked=localStorage.getItem('fill')!=='0';
 const setFill=()=>{$('fs').classList.toggle('fill',$('fill').checked);localStorage.setItem('fill',$('fill').checked?'1':'0')};
 $('fill').onchange=setFill;setFill();
+const setOff=d=>{offset+=d;localStorage.setItem('offset',offset);$('offv').textContent=(offset>0?'+':'')+(offset/1000).toFixed(1)+' s'};
+$('later').onclick=e=>{e.preventDefault();setOff(-100)};$('earlier').onclick=e=>{e.preventDefault();setOff(100)};setOff(0);
 $('opt').onclick=()=>$('menu').hidden=!$('menu').hidden;
 for(const k of ['prev','next'])$(k).innerHTML=I[k];
 $('pp').innerHTML=I.play;
